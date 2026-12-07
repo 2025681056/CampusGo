@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CampusGo · 校园出行</title>
-  <link rel="stylesheet" href="/static/style.css?v=2.1">
+  <link rel="stylesheet" href="/static/style.css?v=2.2">
   <link rel="icon" href="data:,">
-  <script type="module" src="/static/app.js?v=2.1"></script>
+  <script type="module" src="/static/app.js?v=2.2"></script>
 </head>
 <body>
   <header class="top">
@@ -57,6 +57,11 @@
     <section id="saved" class="panel saved">
       <h2>我的计划</h2>
       <p id="plansStatus" class="muted" role="status">登录后可以查看和保存出行计划。</p>
+      <p id="plansFeedback" role="status" tabindex="-1"></p>
+      <div id="plansEmpty" hidden>
+        <p>还没有保存出行计划</p>
+        <a class="plan-link" href="#workspace">去规划一次出行吧。</a>
+      </div>
       <ul id="plans" class="plans"></ul>
     </section>
     <footer>地点来源为高德地图，天气来源为 Open-Meteo。地图和路线规划待接入。</footer>
@@ -69,6 +74,18 @@
       <p class="muted">用户名 3～40 个字符，密码 8～128 个字符。</p>
       <p id="authMsg" role="status" aria-live="polite"></p>
       <div class="authActions"><button id="authSubmit">登录</button><button id="authSwitch" type="button" class="outline">创建账号</button></div>
+    </form>
+  </dialog>
+  <dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deleteDescription">
+    <form id="deleteForm">
+      <h2 id="deleteTitle">删除出行计划</h2>
+      <p id="deleteDescription">确定删除这条出行计划吗？删除后无法恢复。</p>
+      <p id="deleteDestination" class="muted"></p>
+      <p id="deleteError" role="alert"></p>
+      <div class="authActions">
+        <button type="button" id="cancelDelete" class="outline" autofocus>取消</button>
+        <button id="confirmDelete" class="danger">确认删除</button>
+      </div>
     </form>
   </dialog>
 </body>

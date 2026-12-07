@@ -7,13 +7,17 @@ let username = null;
 let authMode = 'login';
 let weatherVersion = 0;
 let plansVersion = 0;
+let saving = false;
+let savedPlanId = null;
+let planToDelete = null;
+let deleting = false;
 
-async function api(path, body) {
-  const options = body === undefined ? {} : {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  };
+async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
+  const options = { method };
+  if (body !== undefined) {
+    options.headers = { 'Content-Type': 'application/json' };
+    options.body = JSON.stringify(body);
+  }
   const response = await fetch(path, options);
   const data = await response.json().catch(() => ({}));
   if (response.ok) return data;
@@ -44,6 +48,7 @@ for (const [id, hour] of [['start', 8], ['end', 20]]) {
 function resetWeather() {
   weatherVersion++;
   draft = null;
+  savedPlanId = null;
   $('weatherStatus').textContent = '';
   $('saveStatus').textContent = '';
   $('weatherResult').replaceChildren();
@@ -200,7 +205,7 @@ $('weatherForm').addEventListener('submit', async event => {
       destination_lat: latitude, destination_lon: longitude,
       plan: { date: params.date, start_hour: params.start_hour, end_hour: params.end_hour, coordinate_system: params.coordinate_system }
     };
-    $('save').textContent = username ? '保存出行计划' : '登录后保存';
+    updateSaveButton();
     $('planActions').hidden = false;
   } catch (error) {
     if (version === weatherVersion) $('weatherStatus').textContent = error.message;
@@ -210,27 +215,64 @@ $('weatherForm').addEventListener('submit', async event => {
 });
 
 function setAccount(name) {
+  if (name !== username) {
+    savedPlanId = null;
+    $('saveStatus').textContent = '';
+    $('plansFeedback').textContent = '';
+  }
   username = name;
   $('accountName').textContent = name || '游客';
   $('login').hidden = Boolean(name);
   $('logout').hidden = !name;
-  $('save').textContent = name ? '保存出行计划' : '登录后保存';
+  updateSaveButton();
+}
+
+function updateSaveButton() {
+  const button = $('save');
+  button.disabled = saving || savedPlanId !== null;
+  button.textContent = saving ? '正在保存…' : savedPlanId !== null ? '已保存'
+    : username ? '保存出行计划' : '登录后保存';
 }
 
 async function loadPlans() {
   const version = ++plansVersion;
   $('plans').replaceChildren();
+  $('plansEmpty').hidden = true;
   $('plansStatus').textContent = username ? '正在读取计划…' : '登录后可以查看和保存出行计划。';
   if (!username) return;
   try {
     const data = await api('/api/plans');
     if (version !== plansVersion) return;
-    $('plansStatus').textContent = data.plans.length ? '' : '还没有保存的计划。';
+    $('plansStatus').textContent = '';
+    $('plansEmpty').hidden = data.plans.length > 0;
     for (const entry of data.plans) {
       const li = document.createElement('li');
+      li.className = 'plan-row';
       const plan = entry.plan;
-      li.textContent = (entry.destination_name || entry.title) + (plan?.date
-        ? ' · ' + plan.date + ' ' + hourLabel(plan.start_hour) + '–' + hourLabel(plan.end_hour) : '');
+      const name = entry.destination_name || entry.title;
+      const detail = document.createElement('div');
+      detail.className = 'plan-detail';
+      const title = document.createElement('strong');
+      title.textContent = name;
+      const time = document.createElement('div');
+      time.className = 'plan-time';
+      const hasHours = Number.isInteger(plan?.start_hour) && Number.isInteger(plan?.end_hour);
+      time.textContent = [plan?.date || '未记录出行日期',
+        hasHours ? hourLabel(plan.start_hour) + '–' + hourLabel(plan.end_hour) : '未记录时段'].join(' · ');
+      detail.append(title, time);
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'outline delete-plan';
+      remove.textContent = '删除';
+      remove.setAttribute('aria-label', '删除计划：' + name);
+      remove.onclick = () => {
+        planToDelete = entry.id;
+        $('plansFeedback').textContent = '';
+        $('deleteDestination').textContent = name;
+        $('deleteError').textContent = '';
+        $('deleteDialog').showModal();
+      };
+      li.append(detail, remove);
       $('plans').append(li);
     }
   } catch (error) {
@@ -239,6 +281,39 @@ async function loadPlans() {
     $('plansStatus').textContent = error.message;
   }
 }
+
+$('cancelDelete').onclick = () => $('deleteDialog').close();
+$('deleteDialog').addEventListener('cancel', event => {
+  if (deleting) event.preventDefault();
+});
+$('deleteForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (deleting || planToDelete === null) return;
+  const id = planToDelete;
+  deleting = true;
+  $('cancelDelete').disabled = $('confirmDelete').disabled = true;
+  $('confirmDelete').textContent = '正在删除…';
+  $('deleteError').textContent = '';
+  try {
+    await api('/api/plans/' + id, undefined, 'DELETE');
+    if (savedPlanId === id) {
+      savedPlanId = null;
+      $('saveStatus').textContent = '';
+      updateSaveButton();
+    }
+    $('deleteDialog').close();
+    $('plansFeedback').textContent = '出行计划已删除。';
+    const refresh = loadPlans();
+    $('plansFeedback').focus();
+    await refresh;
+  } catch (error) {
+    $('deleteError').textContent = error.message;
+  } finally {
+    deleting = false;
+    $('cancelDelete').disabled = $('confirmDelete').disabled = false;
+    $('confirmDelete').textContent = '确认删除';
+  }
+});
 
 function configureAuth(mode, message = '') {
   authMode = mode;
@@ -304,14 +379,21 @@ $('logout').onclick = async () => {
 };
 
 $('save').onclick = async () => {
-  if (!draft) return;
+  if (!draft || saving || savedPlanId !== null) return;
   if (!username) { openAuth(); return; }
   const planToSave = draft;
-  $('save').disabled = true;
+  const owner = username;
+  saving = true;
+  updateSaveButton();
   try {
-    await api('/api/plans', planToSave);
-    if (draft === planToSave) $('saveStatus').textContent = '已保存到我的计划。';
-    await loadPlans();
+    const result = await api('/api/plans', planToSave);
+    if (username === owner) {
+      if (draft === planToSave) {
+        savedPlanId = result.id;
+        $('saveStatus').textContent = result.already_saved ? '这条计划已在我的计划中。' : '已保存到我的计划。';
+      }
+      await loadPlans();
+    }
   } catch (error) {
     if (error.status === 401) {
       setAccount(null);
@@ -320,7 +402,8 @@ $('save').onclick = async () => {
     }
     if (draft === planToSave) $('saveStatus').textContent = error.message;
   } finally {
-    $('save').disabled = false;
+    saving = false;
+    updateSaveButton();
   }
 };
 

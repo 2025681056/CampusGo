@@ -59,7 +59,16 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .weather-caution { grid-column: 1 / -1; margin: 0; color: var(--muted); }
 .plan-actions { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 .plan-actions p { margin: 0; }
-.plans { padding-inline-start: 22px; overflow-wrap: anywhere; }
+.plans { padding: 0; margin: 0; list-style: none; overflow-wrap: anywhere; }
+.plan-row { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; padding-block: 12px; border-bottom: 1px solid var(--border); }
+.plan-row:last-child { border-bottom: 0; }
+.plan-detail { flex: 1 1 160px; min-width: 0; }
+.plan-detail strong { display: block; }
+.plan-time { color: var(--muted); font-size: .88rem; }
+.plan-link { color: var(--green); text-decoration: underline; }
+.danger { background: #a12532; }
+.delete-plan, #deleteError { color: #a12532; }
+#deleteError:empty { display: none; }
 [role="status"]:empty { display: none; }
 footer { padding: 20px 0 30px; font-size: .86rem; }
 dialog { width: min(450px, calc(100% - 30px)); border: 1px solid var(--border); border-radius: 18px; padding: 24px; color: var(--ink); }

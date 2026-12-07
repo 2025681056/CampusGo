@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
-from fastapi import FastAPI, HTTPException, Header, Request, Response
+from fastapi import FastAPI, HTTPException, Header, Path as PathParam, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -96,7 +96,22 @@ def save_plan(body: PlanRequest, request: Request, authorization: str | None = H
     user_id = storage.user_for_token(session_token(request, authorization))
     if not user_id: raise HTTPException(401, "登录后才能保存计划")
     with storage.connection() as conn:
-        cur = conn.execute("INSERT INTO travel_plans(user_id,title,destination_name,destination_lat,destination_lon,plan_json,created_at) VALUES(?,?,?,?,?,?,?)", (user_id, body.title, body.destination_name, body.destination_lat, body.destination_lon, json.dumps(body.plan, ensure_ascii=False), storage.now()))
+        conn.execute("BEGIN IMMEDIATE")
+        identity = (user_id, body.title, body.destination_name, body.destination_lat, body.destination_lon)
+        matches = conn.execute(
+            """SELECT id, plan_json FROM travel_plans WHERE user_id=? AND title=?
+               AND destination_name=? AND destination_lat IS ? AND destination_lon IS ?
+               ORDER BY id DESC""", identity,
+        )
+        for existing in matches:
+            if json.loads(existing["plan_json"]) == body.plan:
+                return {"success": True, "id": existing["id"], "already_saved": True}
+        cur = conn.execute(
+            """INSERT INTO travel_plans
+               (user_id,title,destination_name,destination_lat,destination_lon,plan_json,created_at)
+               VALUES(?,?,?,?,?,?,?)""",
+            (*identity, json.dumps(body.plan, ensure_ascii=False), storage.now()),
+        )
     return {"success": True, "id": cur.lastrowid}
 
 @app.get("/api/plans")
@@ -106,3 +121,23 @@ def list_plans(request: Request, authorization: str | None = Header(None)):
     with storage.connection() as conn:
         rows = conn.execute("SELECT * FROM travel_plans WHERE user_id=? ORDER BY id DESC", (user_id,)).fetchall()
     return {"success": True, "plans": [{**dict(r), "plan": json.loads(r["plan_json"])} for r in rows]}
+
+
+@app.delete("/api/plans/{plan_id}")
+def delete_plan(
+    request: Request,
+    plan_id: int = PathParam(gt=0, le=2**63 - 1),
+    authorization: str | None = Header(None),
+):
+    user_id = storage.user_for_token(session_token(request, authorization))
+    if user_id is None:
+        raise HTTPException(401, "登录后才能删除计划")
+    with storage.connection() as conn:
+        deleted = conn.execute(
+            "DELETE FROM travel_plans WHERE id=? AND user_id=?", (plan_id, user_id),
+        )
+        if deleted.rowcount == 0:
+            if conn.execute("SELECT 1 FROM travel_plans WHERE id=?", (plan_id,)).fetchone():
+                raise HTTPException(403, "你没有权限删除这条出行计划")
+            raise HTTPException(404, "这条出行计划不存在或已删除")
+    return {"success": True, "id": plan_id}

@@ -102,10 +102,16 @@ def verify_trip_flow(url):
         page.fill("#password", password)
         page.click("#authSubmit")
         expect(page.locator("#accountName")).to_have_text("浏览器测试")
+        saves = []
+        page.on("request", lambda request: saves.append(request) if
+                request.url.endswith("/api/plans") and request.method == "POST" else None)
         with page.expect_request(lambda request: request.url.endswith("/api/plans") and request.method == "POST") as saved:
-            page.click("#save")
+            page.locator("#save").evaluate("(button) => { button.click(); button.click(); }")
         assert saved.value.post_data_json["destination_lon"] == 114.13
-        expect(page.locator("#plans")).to_contain_text("地点乙 · 2026-12-08 15:00–17:00")
+        expect(page.locator("#plans")).to_contain_text("2026-12-08 · 15:00–17:00")
+        expect(page.locator("#save")).to_be_disabled()
+        expect(page.locator(".plan-row")).to_have_count(1)
+        assert len(saves) == 1
 
         for width in (320, 390):
             page.set_viewport_size({"width": width, "height": 844})
@@ -113,7 +119,25 @@ def verify_trip_flow(url):
             expect(page.locator(".rain-note")).to_be_visible()
         page.reload()
         expect(page.locator("#accountName")).to_have_text("浏览器测试")
-        expect(page.locator("#plans")).to_contain_text("2026-12-08 15:00–17:00")
+        expect(page.locator("#plans")).to_contain_text("2026-12-08 · 15:00–17:00")
+        page.locator(".delete-plan").click()
+        expect(page.locator("#deleteDescription")).to_have_text("确定删除这条出行计划吗？删除后无法恢复。")
+        page.click("#cancelDelete")
+        expect(page.locator(".plan-row")).to_have_count(1)
+        page.route("**/api/plans/*", lambda route: route.fulfill(
+            status=503, json={"detail": "删除服务暂时不可用"},
+        ), times=1)
+        page.locator(".delete-plan").click()
+        page.click("#confirmDelete")
+        expect(page.locator("#deleteError")).to_have_text("删除服务暂时不可用")
+        expect(page.locator(".plan-row")).to_have_count(1)
+        page.click("#confirmDelete")
+        expect(page.locator("#plansFeedback")).to_have_text("出行计划已删除。")
+        expect(page.locator(".plan-row")).to_have_count(0)
+        expect(page.locator("#plansEmpty")).to_contain_text("还没有保存出行计划")
+        page.reload()
+        expect(page.locator("#plansEmpty")).to_be_visible()
+        expect(page.locator(".plan-row")).to_have_count(0)
         page.click("#logout")
         expect(page.locator("#accountName")).to_have_text("游客")
         assert not errors, errors
