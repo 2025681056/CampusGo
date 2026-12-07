@@ -8,20 +8,23 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from . import storage
-from .api import agent, location, nearby, recommendation, route, weather
+from .api import agent, location, nearby, recommendation, route, trips, weather
+from .auth import session_token
 from .schemas.common import Capability, Module
 from .services import registry
+from .services.trip_repository import init_trip_storage
 
 ROOT = Path(__file__).resolve().parent
 @asynccontextmanager
 async def lifespan(app):
     storage.init_db()
+    init_trip_storage()
     yield
 
 
 app = FastAPI(title="CampusGo Web API", version="2.4.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
-for module in (location, weather, route, nearby, recommendation, agent):
+for module in (location, weather, route, nearby, recommendation, agent, trips):
     app.include_router(module.router)
 
 class Credentials(BaseModel):
@@ -75,13 +78,6 @@ def sign_in(body: Credentials, request: Request, response: Response):
         secure=request.url.scheme == "https", max_age=storage.session_seconds(),
     )
     return {"success": True, "token": token, "username": body.username}
-
-def session_token(request: Request, authorization: str | None):
-    if authorization:
-        scheme, _, token = authorization.partition(" ")
-        return token if scheme.lower() == "bearer" else None
-    return request.cookies.get("campusgo_session")
-
 
 @app.get("/api/auth/me")
 def account(request: Request, authorization: str | None = Header(None)):
