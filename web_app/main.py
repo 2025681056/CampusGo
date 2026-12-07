@@ -2,14 +2,15 @@ import json
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
 from fastapi import FastAPI, HTTPException, Header, Path as PathParam, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from . import storage
-from weather_mcp import get_weather, search_location
+from .api import agent, location, nearby, recommendation, route, weather
+from .schemas.common import Capability, Module
+from .services import registry
 
 ROOT = Path(__file__).resolve().parent
 @asynccontextmanager
@@ -18,11 +19,11 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="CampusGo Web API", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="CampusGo Web API", version="2.3.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+for module in (location, weather, route, nearby, recommendation, agent):
+    app.include_router(module.router)
 
-class SearchRequest(BaseModel): keyword: str = Field(min_length=1, max_length=100); city: str = "深圳"
-class WeatherRequest(BaseModel): latitude: float; longitude: float; date: str; start_hour: int = Field(8, ge=0, le=23); end_hour: int = Field(20, ge=0, le=23); coordinate_system: Literal["GCJ-02", "WGS84"] = "GCJ-02"
 class Credentials(BaseModel):
     username: str = Field(min_length=3, max_length=40)
     password: str = Field(min_length=8, max_length=128)
@@ -45,11 +46,9 @@ def home(): return FileResponse(ROOT / "static" / "index.html")
 @app.get("/api/health")
 def health(): return {"success": True, "service": "CampusGo Web API", "real_tools": ["search_location", "get_weather"], "unavailable_tools": ["route_planning", "nearby_search"]}
 
-@app.post("/api/location/search")
-def location_search(body: SearchRequest): return search_location(body.keyword.strip(), body.city.strip())
-
-@app.post("/api/weather")
-def weather(body: WeatherRequest): return get_weather(**body.model_dump())
+@app.get("/api/capabilities", response_model=dict[Module, Capability])
+def capabilities():
+    return registry.capabilities()
 
 @app.post("/api/auth/register")
 def create_user(body: Credentials):

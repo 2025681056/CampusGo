@@ -1,4 +1,5 @@
 import { summarizeWeather } from './weather-summary.mjs?v=2.1';
+import { campusApi } from './api-client.mjs?v=2.3';
 
 const $ = id => document.getElementById(id);
 let selected = null;
@@ -11,22 +12,6 @@ let saving = false;
 let savedPlanId = null;
 let planToDelete = null;
 let deleting = false;
-
-async function api(path, body, method = body === undefined ? 'GET' : 'POST') {
-  const options = { method };
-  if (body !== undefined) {
-    options.headers = { 'Content-Type': 'application/json' };
-    options.body = JSON.stringify(body);
-  }
-  const response = await fetch(path, options);
-  const data = await response.json().catch(() => ({}));
-  if (response.ok) return data;
-  const field = Array.isArray(data.detail) ? data.detail[0]?.loc?.at(-1) : '';
-  const messages = { username: '用户名需为 3～40 个字符。', password: '密码需为 8～128 个字符。' };
-  const message = messages[field] || (typeof data.detail === 'string' && data.detail)
-    || (response.status === 422 ? '请检查输入内容和时间格式。' : '请求失败，请稍后重试。');
-  throw Object.assign(new Error(message), { status: response.status, field });
-}
 
 function shenzhenDate() {
   const parts = new Intl.DateTimeFormat('en', {
@@ -96,7 +81,7 @@ $('searchForm').addEventListener('submit', async event => {
   $('placeStatus').textContent = '正在搜索候选地点…';
   $('search').disabled = true;
   try {
-    const data = await api('/api/location/search', {
+    const data = await campusApi.legacySearch({
       keyword: $('keyword').value.trim(), city: $('city').value.trim()
     });
     if (!data.success) throw new Error(data.error || '地点服务暂时不可用。');
@@ -192,7 +177,7 @@ $('weatherForm').addEventListener('submit', async event => {
   $('weather').disabled = true;
   $('weatherStatus').textContent = '正在查询预报…';
   try {
-    const data = await api('/api/weather', params);
+    const data = await campusApi.legacyWeather(params);
     if (version !== weatherVersion) return;
     if (!data.success) throw new Error(data.error || '天气查询失败。');
     const records = Array.isArray(data.weather) ? data.weather : [];
@@ -241,7 +226,7 @@ async function loadPlans() {
   $('plansStatus').textContent = username ? '正在读取计划…' : '登录后可以查看和保存出行计划。';
   if (!username) return;
   try {
-    const data = await api('/api/plans');
+    const data = await campusApi.listPlans();
     if (version !== plansVersion) return;
     $('plansStatus').textContent = '';
     $('plansEmpty').hidden = data.plans.length > 0;
@@ -295,7 +280,7 @@ $('deleteForm').addEventListener('submit', async event => {
   $('confirmDelete').textContent = '正在删除…';
   $('deleteError').textContent = '';
   try {
-    await api('/api/plans/' + id, undefined, 'DELETE');
+    await campusApi.deletePlan(id);
     if (savedPlanId === id) {
       savedPlanId = null;
       $('saveStatus').textContent = '';
@@ -347,7 +332,7 @@ $('authForm').addEventListener('submit', async event => {
   $('authSubmit').disabled = $('authSwitch').disabled = true;
   $('authMsg').textContent = '正在提交…';
   try {
-    const data = await api('/api/auth/' + mode, { username: name, password: $('password').value });
+    const data = await campusApi.authenticate(mode, { username: name, password: $('password').value });
     $('password').value = '';
     if (mode === 'register') {
       configureAuth('login', '注册成功，请输入密码登录。');
@@ -368,7 +353,7 @@ $('authForm').addEventListener('submit', async event => {
 $('logout').onclick = async () => {
   $('logout').disabled = true;
   try {
-    await api('/api/auth/logout', {});
+    await campusApi.logout();
     setAccount(null);
     await loadPlans();
   } catch (error) {
@@ -386,7 +371,7 @@ $('save').onclick = async () => {
   saving = true;
   updateSaveButton();
   try {
-    const result = await api('/api/plans', planToSave);
+    const result = await campusApi.savePlan(planToSave);
     if (username === owner) {
       if (draft === planToSave) {
         savedPlanId = result.id;
@@ -433,9 +418,21 @@ $('voice').onclick = () => {
   }
 };
 
-api('/api/auth/me').then(data => {
+campusApi.account().then(data => {
   if (!username) setAccount(data.username);
   return loadPlans();
 }).catch(error => {
   if (error.status !== 401) $('plansStatus').textContent = error.message;
+});
+
+campusApi.capabilities().then(statuses => {
+  const names = { location: '地点搜索', weather: '天气', route: '路线规划', nearby: '周边地点',
+    recommendation: '综合出行建议', agent: '对话助手' };
+  const labels = { unavailable: '暂不可用', not_implemented: '待接入', mock: '演示数据' };
+  $('capabilitiesStatus').textContent = Object.entries(names)
+    .filter(([module]) => labels[statuses[module]])
+    .map(([module, name]) => name + ' ' + labels[statuses[module]])
+    .join(' · ');
+}).catch(() => {
+  $('capabilitiesStatus').textContent = '暂时无法读取扩展功能状态。';
 });

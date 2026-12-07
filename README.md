@@ -1,4 +1,4 @@
-# CampusGo V2.2
+# CampusGo V2.3
 
 面向深圳大学学生的校园智能出行 Web MVP。项目保留原有 WorkBuddy/MCP 入口，并新增独立 Web API 与网页入口；两者复用同一套地点搜索和天气查询工具。
 
@@ -21,13 +21,18 @@ weather_mcp.py       # 原有 FastMCP 工具：search_location / get_weather
 web_app/
   main.py            # FastAPI 路由与 Web API
   storage.py         # SQLite 用户、会话、计划持久化
+  api/               # 六个模块的 HTTP 路由
+  services/          # MCP 适配、Service 注册与接入状态
+  schemas/           # Pydantic 请求、结果与统一响应
   static/            # 响应式网页、语音输入与展示逻辑
 .env.example         # 环境变量模板
 ```
 
 ## 本地运行
 
-需要 Python 3.12。复制 `.env.example` 为 `.env`，并在终端设置真实高德 Key（不要提交 Key）：
+需要 Python 3.12。在启动服务的 PowerShell 窗口中设置真实高德 Key。环境变量名可参考 `.env.example`，真实 Key 仅在本机配置。
+
+地点搜索使用「Web 服务」类型的 Key，申请入口为[高德开放平台「我的应用」](https://console.amap.com/dev/key/app)。
 
 ```powershell
 $env:AMAP_KEY="你的高德 Web 服务 Key"
@@ -56,6 +61,7 @@ $env:AMAP_KEY="你的高德 Web 服务 Key"
 ## API 摘要
 
 - `GET /api/health`
+- `GET /api/capabilities`：按实际 Service 配置返回六个模块的状态。
 - `POST /api/location/search`
 - `POST /api/weather`
 - `POST /api/auth/register` / `POST /api/auth/login`
@@ -63,6 +69,8 @@ $env:AMAP_KEY="你的高德 Web 服务 Key"
 - `DELETE /api/plans/{plan_id}`：仅允许删除自己的计划。未登录返回 401，删除他人的计划返回 403，记录不存在返回 404。
 
 天气查询仅在用户确认候选后发起；高德 10045 等业务失败会如实返回，不会被包装成“无地点结果”。
+
+统一接口与原始地点/天气接口并行。新接口及调用示例见 [API 契约](docs/API_CONTRACTS.md)，实现接入见 [模块集成](docs/MODULE_INTEGRATION.md)，六位成员的文件和验收要求见 [团队交付清单](docs/TEAM_DELIVERABLES.md)。
 
 ## 测试
 

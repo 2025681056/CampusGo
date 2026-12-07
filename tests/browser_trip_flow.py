@@ -53,6 +53,7 @@ def verify_trip_flow(url):
         page.route("**/api/location/search", search)
         page.route("**/api/weather", weather)
         page.goto(url)
+        expect(page.locator("#capabilitiesStatus")).to_contain_text("路线规划 待接入")
         weather_button = page.locator("#weather")
         expect(weather_button).to_be_disabled()
         page.fill("#keyword", "地点甲")
