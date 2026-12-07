@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CampusGo · 校园出行</title>
-  <link rel="stylesheet" href="/static/style.css?v=2.2">
+  <link rel="stylesheet" href="/static/style.css?v=2.4">
   <link rel="icon" href="data:,">
-  <script type="module" src="/static/app.js?v=2.3"></script>
+  <script type="module" src="/static/app.js?v=2.4"></script>
 </head>
 <body>
   <header class="top">
@@ -52,6 +52,40 @@
           <button id="save" class="outline" type="button">保存出行计划</button>
           <p id="saveStatus" role="status"></p>
         </div>
+      </section>
+      <section id="nearbyPanel" class="panel" aria-labelledby="nearbyTitle" hidden>
+        <h2 id="nearbyTitle">目的地周边</h2>
+        <p id="nearbyCenter" class="muted"></p>
+        <form id="nearbyForm" class="nearby-form">
+          <label>关键词<input id="nearbyKeyword" maxlength="100" placeholder="例如：咖啡店、便利店"></label>
+          <label>分类
+            <select id="nearbyCategory">
+              <option value="">不限分类</option>
+              <option value="dining">餐饮</option>
+              <option value="park">公园</option>
+              <option value="attraction">景点</option>
+              <option value="mall">商场</option>
+            </select>
+          </label>
+          <label>搜索范围
+            <select id="nearbyRadius">
+              <option value="500">500 米</option>
+              <option value="1000">1 公里</option>
+              <option value="2000" selected>2 公里</option>
+              <option value="5000">5 公里</option>
+            </select>
+          </label>
+          <button type="submit" id="nearbySearch">搜索周边</button>
+        </form>
+        <div class="nearby-shortcuts" aria-label="快捷关键词">
+          <button type="button" class="outline" data-nearby-keyword="咖啡店">咖啡店</button>
+          <button type="button" class="outline" data-nearby-keyword="餐饮">餐饮</button>
+          <button type="button" class="outline" data-nearby-keyword="公园">公园</button>
+          <button type="button" class="outline" data-nearby-keyword="景点">景点</button>
+          <button type="button" class="outline" data-nearby-keyword="便利店">便利店</button>
+        </div>
+        <p id="nearbyStatus" class="muted" role="status"></p>
+        <ul id="nearbyResults" class="plans"></ul>
       </section>
     </div>
     <section id="saved" class="panel saved">

@@ -1,6 +1,7 @@
 from .agent import AgentService
 from .location import LocationService
 from .nearby import NearbyService
+from .nearby_provider import AmapNearbyProvider
 from .recommendation import RecommendationService
 from .route import RouteService
 from .weather import WeatherService
@@ -8,7 +9,7 @@ from .weather import WeatherService
 location = LocationService()
 weather = WeatherService()
 route = RouteService()
-nearby = NearbyService()
+nearby = NearbyService(AmapNearbyProvider())
 recommendation = RecommendationService()
 agent = AgentService()
 

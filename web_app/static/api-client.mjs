@@ -12,7 +12,9 @@ async function request(path, body, method = body === undefined ? 'GET' : 'POST')
   const message = data.error?.message || messages[field]
     || (typeof data.detail === 'string' && data.detail)
     || (response.status === 422 ? '请检查输入内容和时间格式。' : '请求失败，请稍后重试。');
-  throw Object.assign(new Error(message), { status: response.status, field, code: data.error?.code });
+  throw Object.assign(new Error(message), {
+    status: response.status, field, code: data.error?.code, details: data.error?.details
+  });
 }
 
 export const campusApi = {

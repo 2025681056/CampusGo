@@ -12,7 +12,7 @@ from web_app.main import app
 from web_app.schemas.agent import AgentQuery
 from web_app.schemas.common import Failure
 from web_app.schemas.location import LocationQuery
-from web_app.schemas.nearby import NearbyQuery
+from web_app.schemas.nearby import NearbyFlatQuery
 from web_app.schemas.recommendation import RecommendationQuery
 from web_app.schemas.route import RouteOption, RouteQuery
 from web_app.schemas.weather import WeatherQuery
@@ -27,7 +27,7 @@ ROUTES = {
     "location": ("/api/location", LocationQuery, EXAMPLES[1]),
     "weather": ("/api/weather/forecast", WeatherQuery, EXAMPLES[2]),
     "route": ("/api/routes", RouteQuery, EXAMPLES[3]),
-    "nearby": ("/api/nearby", NearbyQuery, EXAMPLES[4]),
+    "nearby": ("/api/nearby", NearbyFlatQuery, EXAMPLES[4]),
     "recommendation": ("/api/recommendations", RecommendationQuery, EXAMPLES[5]),
     "agent": ("/api/agent", AgentQuery, EXAMPLES[6]),
 }
@@ -80,10 +80,10 @@ class ModuleApiTests(unittest.IsolatedAsyncioTestCase):
             response = await self.client.get("/api/capabilities")
             self.assertEqual(response.json(), {
                 "location": "unavailable", "weather": "ready", "route": "not_implemented",
-                "nearby": "not_implemented", "recommendation": "not_implemented",
+                "nearby": "unavailable", "recommendation": "not_implemented",
                 "agent": "not_implemented",
             })
-            for module in ("route", "nearby", "recommendation", "agent"):
+            for module in ("route", "recommendation", "agent"):
                 path, _, body = ROUTES[module]
                 response = await self.client.post(path, json=body)
                 self.assertEqual(response.status_code, 501)

@@ -1,17 +1,38 @@
 """Optional browser regression. Run with Playwright and Microsoft Edge installed."""
 
+import os
 import socket
 import tempfile
 import time
 from threading import Thread
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from web_app import storage
 from web_app.main import app
+
+
+def amap_nearby_fixture(url, *, params, timeout):
+    assert url.endswith("/v3/place/around")
+    response = Mock(status_code=200, ok=True, headers={})
+    keyword = params.get("keywords")
+    if keyword == "触发限流":
+        response.status_code = 429
+        response.ok = False
+        response.headers = {"Retry-After": "17"}
+    elif keyword == "没有结果":
+        response.json.return_value = {"status": "1", "pois": []}
+    else:
+        assert params["location"] == "113.930000,22.500000" and params["radius"] == 1000
+        assert keyword == "咖啡店"
+        response.json.return_value = {"status": "1", "pois": [
+            {"name": "浏览器测试咖啡店", "address": "校园路 1 号", "location": "113.931,22.501",
+             "distance": "0", "type": "餐饮服务;咖啡厅", "typecode": "050500"},
+        ]}
+    return response
 
 
 def verify_trip_flow(url):
@@ -54,6 +75,7 @@ def verify_trip_flow(url):
         page.route("**/api/weather", weather)
         page.goto(url)
         expect(page.locator("#capabilitiesStatus")).to_contain_text("路线规划 待接入")
+        expect(page.locator("#nearbyPanel")).to_be_hidden()
         weather_button = page.locator("#weather")
         expect(weather_button).to_be_disabled()
         page.fill("#keyword", "地点甲")
@@ -64,18 +86,36 @@ def verify_trip_flow(url):
         expect(page.locator("#placeResults")).to_be_hidden()
         expect(page.locator("#searchForm")).to_be_hidden()
         expect(page.locator("#destinationName")).to_have_text("地点甲")
+        expect(page.locator("#nearbyPanel")).to_be_visible()
+        page.get_by_role("button", name="咖啡店", exact=True).click()
+        page.select_option("#nearbyRadius", "1000")
+        page.click("#nearbySearch")
+        expect(page.locator("#nearbyResults")).to_contain_text("浏览器测试咖啡店")
+        expect(page.locator("#nearbyResults")).to_contain_text("校园路 1 号")
+        expect(page.locator("#nearbyResults")).to_contain_text("咖啡厅")
+        expect(page.locator("#nearbyResults")).to_contain_text("0 米")
+        page.fill("#nearbyKeyword", "没有结果")
+        page.click("#nearbySearch")
+        expect(page.locator("#nearbyStatus")).to_contain_text("附近暂未找到符合条件的地点")
+        expect(page.locator("#nearbyResults li")).to_have_count(0)
+        page.fill("#nearbyKeyword", "触发限流")
+        page.click("#nearbySearch")
+        expect(page.locator("#nearbyStatus")).to_contain_text("建议等待 17 秒")
         weather_button.click()
         expect(page.locator(".temperature")).to_have_text("22.8–24 °C")
         expect(page.locator(".rain-note")).to_have_count(0)
         expect(page.locator("#weatherResult table")).to_have_count(0)
 
         page.click("#changeDestination")
+        expect(page.locator("#nearbyPanel")).to_be_hidden()
         expect(page.locator("#searchForm")).to_be_visible()
         expect(page.locator("#weatherResult")).to_be_empty()
         page.fill("#keyword", "地点乙")
         page.click("#search")
         page.locator(".candidate").click()
         expect(page.locator("#destinationName")).to_have_text("地点乙")
+        expect(page.locator("#nearbyCenter")).to_contain_text("地点乙")
+        expect(page.locator("#nearbyStatus")).to_be_empty()
         weather_button.click()
         expect(page.locator(".rain-note")).to_contain_text("15:00–16:00、18:00")
         assert calls[-1]["longitude"] == 114.13 and calls[-1]["latitude"] == 22.56
@@ -151,7 +191,11 @@ def main():
         port = listener.getsockname()[1]
         config = uvicorn.Config(app, log_level="warning")
         server = uvicorn.Server(config)
-        with patch.object(storage, "DB_PATH", Path(directory) / "browser.sqlite"):
+        with (
+            patch.object(storage, "DB_PATH", Path(directory) / "browser.sqlite"),
+            patch.dict(os.environ, {"AMAP_KEY": "browser-fixture-only"}),
+            patch("module3_places_mcp.requests.get", side_effect=amap_nearby_fixture),
+        ):
             thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
             thread.start()
             try:

@@ -1,5 +1,6 @@
 import { summarizeWeather } from './weather-summary.mjs?v=2.1';
-import { campusApi } from './api-client.mjs?v=2.3';
+import { campusApi } from './api-client.mjs?v=2.4';
+import { setNearbyCenter } from './nearby-search.mjs?v=2.4';
 
 const $ = id => document.getElementById(id);
 let selected = null;
@@ -45,6 +46,7 @@ $('weatherForm').addEventListener('change', resetWeather);
 
 function confirmDestination(place) {
   selected = place;
+  setNearbyCenter(place);
   $('destinationName').textContent = place.name;
   $('destinationAddress').textContent = place.address || '';
   $('destination').hidden = false;
@@ -59,6 +61,7 @@ function confirmDestination(place) {
 
 $('changeDestination').onclick = () => {
   selected = null;
+  setNearbyCenter(null);
   resetWeather();
   $('confirmed').textContent = '请先确认一个目的地。';
   $('searchForm').hidden = false;

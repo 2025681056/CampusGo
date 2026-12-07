@@ -1,4 +1,4 @@
-# CampusGo V2.3 接口契约
+# CampusGo V2.4 接口契约
 
 在本地启动后，可到 [Swagger UI](http://127.0.0.1:8000/docs) 查看完整、带类型的请求与响应 Schema。下列 JSON 是接口调用示例。日期替换为实际出行日期。坐标统一使用 `latitude`、`longitude`（十进制度）及 `coordinate_system`（`GCJ-02` 或 `WGS84`）。距离字段以 `_m` 结尾，耗时字段以 `_s` 结尾。
 
@@ -21,7 +21,7 @@
 }
 ```
 
-校验失败返回 422。有效搜索无结果返回 404 `NO_RESULTS`。上游业务错误通常返回 502；未配置高德 Web 服务 Key 返回 503；超时可返回 504；限流或高德 10045 返回 429。高德 HTTP 200 配合业务 `status=0`、`infocode=10045` 仍是额度或服务错误，`error.details.infocode` 保留上游码。现有 `POST /api/location/search`、`POST /api/weather` 继续返回原始工具结构。注册、登录、计划 API 延用既有格式。
+校验失败返回 422。地点文本搜索无结果返回 404 `NO_RESULTS`，有效周边搜索无结果返回 HTTP 200 和空数组。上游业务错误通常返回 502；未配置高德 Web 服务 Key 返回 503；超时可返回 504；限流或高德 10045 返回 429。高德 HTTP 200 配合业务 `status=0`、`infocode=10045` 仍是额度或服务错误，`error.details.infocode` 保留上游码。现有 `POST /api/location/search`、`POST /api/weather` 继续返回原始工具结构。注册、登录、计划 API 延用既有格式。
 
 `GET /api/capabilities` 返回模块名到状态的直接映射。`ready` 表示真实实现已配置，`mock` 表示已接入演示实现，`unavailable` 表示实现存在但缺少当前配置，`not_implemented` 表示尚无执行实现。状态是配置快照，真实请求仍可能遇到配额、网络或上游故障。
 
@@ -57,13 +57,17 @@
 
 ## 周边地点 `search_places`
 
-`POST /api/nearby`。`center` 为坐标对象，`category` 支持 `dining`、`coffee`、`park`、`attraction`、`mall`、`convenience`。`radius_m` 为 1–5000 的整数，默认 1000；`limit` 为 1–30 的整数，默认 10。
+`POST /api/nearby` 支持游客。可顶层传 `latitude`、`longitude`、`coordinate_system`，或按 V2.3 的方式放进 `center` 对象。默认 GCJ-02；显式传 WGS84 时，输入中心点转换一次，返回地点始终标记 GCJ-02。
+
+`keyword` 最长 100 字符。`category` 支持 `dining`（餐饮）、`park`（公园）、`attraction`（景点）、`mall`（商场），也可传对应中文名称。关键词和分类至少填一项。咖啡店、便利店可按关键词搜索。`radius_m` 为 1–5000 的整数，默认 2000；`limit` 为 1–25 的整数，默认 10。超出范围返回 422。
 
 ```json
-{"center":{"latitude":22.532641,"longitude":113.936577,"coordinate_system":"GCJ-02"},"category":"coffee","radius_m":1000,"limit":5}
+{"latitude":22.532641,"longitude":113.936577,"coordinate_system":"GCJ-02","keyword":"咖啡店","radius_m":1000,"limit":5}
 ```
 
-`data.places` 是非空数组，项目包括 `name`、`address`、坐标三字段、`category` 与 `distance_m` 数值。距离应说明由服务商提供还是中心点直线距离，并在组员实现文档中保持一致。
+`data.places` 每项含名称、地址、坐标三字段、`type`、`typecode`、`category` 和 `distance_m`。距离由高德提供，缺失为 `null`，0 米会保留。分类由 POI 类型码映射，未能分类时为 `null`；缺失的地址或类型同样为 `null`。真实查询成功时 `meta.source` 为 `real`。
+
+缺少 `AMAP_KEY` 返回 503 `MISSING_AMAP_KEY`，限流返回 429 `RATE_LIMITED`，超时返回 504 `AMAP_TIMEOUT`，其他上游错误返回 502。`error.details` 可含高德错误码 `infocode` 和建议等待秒数 `retry_after_seconds`。Web 响应使用本地错误文案。
 
 ## 出行建议 `recommend_outing`
 
