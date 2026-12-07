@@ -1,3 +1,5 @@
+import { summarizeWeather } from './weather-summary.mjs?v=2.1';
+
 const $ = id => document.getElementById(id);
 let selected = null;
 let draft = null;
@@ -46,18 +48,46 @@ function resetWeather() {
   $('saveStatus').textContent = '';
   $('weatherResult').replaceChildren();
   $('weather').disabled = !selected;
-  $('advice').hidden = true;
-  $('save').hidden = true;
+  $('planActions').hidden = true;
 }
 
 $('weatherForm').addEventListener('change', resetWeather);
+
+function confirmDestination(place) {
+  selected = place;
+  $('destinationName').textContent = place.name;
+  $('destinationAddress').textContent = place.address || '';
+  $('destination').hidden = false;
+  $('changeDestination').focus();
+  $('searchForm').hidden = true;
+  $('voiceStatus').hidden = true;
+  $('placeResults').hidden = true;
+  $('candidates').replaceChildren();
+  $('confirmed').textContent = '选择出行日期和时段。';
+  resetWeather();
+}
+
+$('changeDestination').onclick = () => {
+  selected = null;
+  resetWeather();
+  $('confirmed').textContent = '请先确认一个目的地。';
+  $('searchForm').hidden = false;
+  $('voiceStatus').textContent = '';
+  $('voiceStatus').hidden = false;
+  $('destination').hidden = true;
+  $('keyword').focus();
+  $('keyword').select();
+};
+
 $('searchForm').addEventListener('submit', async event => {
   event.preventDefault();
-  if ($('search').disabled) return;
+  if ($('search').disabled || selected) return;
   selected = null;
   resetWeather();
   $('confirmed').textContent = '请先确认一个目的地。';
   $('candidates').replaceChildren();
+  $('placeResults').hidden = false;
+  $('candidates').setAttribute('aria-busy', 'true');
   $('placeStatus').textContent = '正在搜索候选地点…';
   $('search').disabled = true;
   try {
@@ -70,46 +100,73 @@ $('searchForm').addEventListener('submit', async event => {
     for (const place of candidates) {
       const button = document.createElement('button');
       button.className = 'candidate';
-      button.setAttribute('aria-pressed', 'false');
-      button.textContent = place.name;
+      button.type = 'button';
+      const name = document.createElement('strong');
+      name.textContent = place.name;
       const address = document.createElement('span');
-      address.textContent = place.address || '地址未提供';
-      button.append(address);
-      button.onclick = () => {
-        selected = place;
-        for (const item of $('candidates').children) item.setAttribute('aria-pressed', String(item === button));
-        $('confirmed').textContent = '已确认：' + place.name;
-        resetWeather();
-      };
+      const type = typeof place.type === 'string' ? place.type.split('|')[0].split(';').filter(Boolean).at(-1) : '';
+      address.textContent = [place.address || '地址未提供', type].filter(Boolean).join(' · ');
+      button.append(name, address);
+      button.onclick = () => confirmDestination(place);
       $('candidates').append(button);
     }
   } catch (error) {
     $('placeStatus').textContent = error.message;
   } finally {
     $('search').disabled = false;
+    $('candidates').setAttribute('aria-busy', 'false');
   }
 });
 
-function showWeather(records) {
-  const wrap = document.createElement('div');
-  wrap.className = 'tableWrap';
-  const table = document.createElement('table');
-  const heading = table.createTHead().insertRow();
-  for (const title of ['时间', '温度 °C', '降水概率 %', '湿度 %', '风速 km/h']) {
-    const cell = document.createElement('th');
-    cell.scope = 'col';
-    cell.textContent = title;
-    heading.append(cell);
+function showWeather(weather, params) {
+  const hasRain = weather.rainWindows.length > 0;
+  const title = hasRain ? '有降雨风险' : weather.incomplete ? '预报信息有限'
+    : weather.hasHeat || weather.hasWind ? '出行前留意天气' : '天气总体平稳';
+  const overview = document.createElement('section');
+  overview.className = 'weather-overview';
+  const heading = document.createElement('h3');
+  heading.textContent = title;
+  overview.append(heading);
+
+  if (weather.temperature) {
+    const [minimum, maximum] = weather.temperature;
+    const temperature = document.createElement('p');
+    temperature.className = 'temperature';
+    temperature.textContent = (minimum === maximum ? minimum : minimum + '–' + maximum) + ' °C';
+    overview.append(temperature);
   }
-  const body = table.createTBody();
-  for (const row of records) {
-    const line = body.insertRow();
-    for (const value of [row.time?.split('T').at(-1), row.temperature, row.precipitation_probability, row.humidity, row.wind_speed]) {
-      line.insertCell().textContent = value ?? '—';
-    }
+  const notes = document.createElement('p');
+  notes.textContent = weather.incomplete ? '预报数据不完整，建议出发前复核。'
+    : hasRain ? '请留意降雨提醒里的时间。'
+    : weather.hasHeat || weather.hasWind ? '请留意下方出行建议。'
+    : '所选时段暂无明显降雨信号，可按原计划出行。';
+  overview.append(notes);
+  const period = document.createElement('small');
+  period.textContent = params.date + ' · ' + hourLabel(params.start_hour) + '–' + hourLabel(params.end_hour) + ' · Open-Meteo 预报';
+  overview.append(period);
+  $('weatherResult').append(overview);
+
+  if (hasRain) {
+    const rain = document.createElement('aside');
+    rain.className = 'rain-note';
+    const label = document.createElement('strong');
+    label.textContent = '降雨提醒';
+    const details = document.createElement('p');
+    const windows = weather.rainWindows.map(({ start, end }) =>
+      start === end ? hourLabel(start) : hourLabel(start) + '–' + hourLabel(end));
+    details.textContent = windows.join('、') + ' 有降雨信号，建议携带雨伞。';
+    rain.append(label, details);
+    $('weatherResult').append(rain);
   }
-  wrap.append(table);
-  $('weatherResult').append(wrap);
+  if (weather.hasHeat || weather.hasWind) {
+    const caution = document.createElement('p');
+    caution.className = 'weather-caution';
+    caution.textContent = [
+      weather.hasHeat ? '部分时段较热，建议补水并减少暴晒。' : '',
+      weather.hasWind ? '部分时段风较大，骑行和经过开阔路段时请留意。' : ''
+    ].filter(Boolean).join(' ');
+    $('weatherResult').append(caution);
+  }
 }
 
 $('weatherForm').addEventListener('submit', async event => {
@@ -133,20 +190,18 @@ $('weatherForm').addEventListener('submit', async event => {
     const data = await api('/api/weather', params);
     if (version !== weatherVersion) return;
     if (!data.success) throw new Error(data.error || '天气查询失败。');
-    showWeather(data.weather || []);
-    const complete = data.summary?.data_quality?.complete === true;
-    $('weatherStatus').textContent = complete ? 'Open-Meteo 逐小时预报' : '预报数据可能不完整。';
-    const rain = data.summary?.precipitation_probability?.max;
-    if (typeof rain === 'number') {
-      $('advice').textContent = '已返回时段最高降水概率为 ' + rain + '%。' + (rain >= 50 ? '建议带伞。' : '');
-      $('advice').hidden = false;
-    }
+    const records = Array.isArray(data.weather) ? data.weather : [];
+    const overview = summarizeWeather(records, params, data.summary?.data_quality?.complete);
+    if (!overview.hasRecords) throw new Error('所选时段暂无可用预报，请调整时间或稍后重试。');
+    $('weatherStatus').textContent = '';
+    showWeather(overview, params);
     draft = {
       title: String(place.name).slice(0, 100), destination_name: place.name,
       destination_lat: latitude, destination_lon: longitude,
       plan: { date: params.date, start_hour: params.start_hour, end_hour: params.end_hour, coordinate_system: params.coordinate_system }
     };
-    $('save').hidden = false;
+    $('save').textContent = username ? '保存出行计划' : '登录后保存';
+    $('planActions').hidden = false;
   } catch (error) {
     if (version === weatherVersion) $('weatherStatus').textContent = error.message;
   } finally {
@@ -159,6 +214,7 @@ function setAccount(name) {
   $('accountName').textContent = name || '游客';
   $('login').hidden = Boolean(name);
   $('logout').hidden = !name;
+  $('save').textContent = name ? '保存出行计划' : '登录后保存';
 }
 
 async function loadPlans() {
@@ -173,7 +229,7 @@ async function loadPlans() {
     for (const entry of data.plans) {
       const li = document.createElement('li');
       const plan = entry.plan;
-      li.textContent = entry.title + (plan?.date
+      li.textContent = (entry.destination_name || entry.title) + (plan?.date
         ? ' · ' + plan.date + ' ' + hourLabel(plan.start_hour) + '–' + hourLabel(plan.end_hour) : '');
       $('plans').append(li);
     }
@@ -250,10 +306,11 @@ $('logout').onclick = async () => {
 $('save').onclick = async () => {
   if (!draft) return;
   if (!username) { openAuth(); return; }
+  const planToSave = draft;
   $('save').disabled = true;
   try {
-    await api('/api/plans', draft);
-    $('saveStatus').textContent = '已保存到我的计划。';
+    await api('/api/plans', planToSave);
+    if (draft === planToSave) $('saveStatus').textContent = '已保存到我的计划。';
     await loadPlans();
   } catch (error) {
     if (error.status === 401) {
@@ -261,7 +318,7 @@ $('save').onclick = async () => {
       await loadPlans();
       openAuth();
     }
-    $('saveStatus').textContent = error.message;
+    if (draft === planToSave) $('saveStatus').textContent = error.message;
   } finally {
     $('save').disabled = false;
   }

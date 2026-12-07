@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CampusGo · 校园出行</title>
-  <link rel="stylesheet" href="/static/style.css?v=2">
+  <link rel="stylesheet" href="/static/style.css?v=2.1">
   <link rel="icon" href="data:,">
-  <script defer src="/static/app.js?v=2"></script>
+  <script type="module" src="/static/app.js?v=2.1"></script>
 </head>
 <body>
   <header class="top">
@@ -19,7 +19,7 @@
   <main class="shell">
     <section class="hero" id="workspace">
       <p class="campus">深圳大学 · 校园出行</p>
-      <h1>今天要去哪里？</h1>
+      <h1>今天想去哪里？</h1>
       <form id="searchForm" class="query">
         <label>目的地<input id="keyword" required maxlength="100" placeholder="例如：深圳大学粤海校区"></label>
         <label>城市<input id="city" value="深圳" required maxlength="40"></label>
@@ -27,11 +27,14 @@
         <button type="button" id="voice" class="outline">语音输入</button>
       </form>
       <p id="voiceStatus" role="status"></p>
+      <div id="destination" class="destination" hidden>
+        <div><span class="selected-label">已选目的地</span><strong id="destinationName"></strong><span id="destinationAddress"></span></div>
+        <button id="changeDestination" type="button" class="outline">更换目的地</button>
+      </div>
     </section>
     <div class="workspace">
-      <section class="panel" aria-labelledby="placesTitle">
-        <h2 id="placesTitle">选择目的地</h2>
-        <p id="placeStatus" class="muted" role="status">输入地点后，候选地址会显示在这里。</p>
+      <section id="placeResults" class="panel" aria-label="地点搜索结果" hidden>
+        <p id="placeStatus" class="muted" role="status"></p>
         <div id="candidates" class="candidates"></div>
       </section>
       <section class="panel" aria-labelledby="forecastTitle">
@@ -41,13 +44,14 @@
           <label>出行日期<input id="date" type="date" required></label>
           <label>开始<select id="start"></select></label>
           <label>结束<select id="end"></select></label>
-          <button id="weather" disabled>查天气</button>
+          <button id="weather" disabled>查询天气</button>
         </form>
         <p id="weatherStatus" role="status"></p>
-        <div id="weatherResult"></div>
-        <p id="advice" class="advice" hidden></p>
-        <button id="save" class="outline" hidden>保存出行计划</button>
-        <p id="saveStatus" role="status"></p>
+        <div id="weatherResult" aria-live="polite"></div>
+        <div id="planActions" class="plan-actions" hidden>
+          <button id="save" class="outline" type="button">保存出行计划</button>
+          <p id="saveStatus" role="status"></p>
+        </div>
       </section>
     </div>
     <section id="saved" class="panel saved">

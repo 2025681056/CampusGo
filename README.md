@@ -1,4 +1,4 @@
-# CampusGo V2
+# CampusGo V2.1
 
 面向深圳大学学生的校园智能出行 Web MVP。项目保留原有 WorkBuddy/MCP 入口，并新增独立 Web API 与网页入口；两者复用同一套地点搜索和天气查询工具。
 
@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 地点搜索、候选确认 | 已实现 | 高德 Web 服务（需要 `AMAP_KEY`） |
 | 逐小时天气、缓存与限流处理 | 已实现 | Open-Meteo |
-| Web 文字交互、地点/天气展示 | 已实现 | FastAPI 调用原 MCP 工具 |
+| 目的地确认、出行天气概览 | 已实现 | FastAPI 调用原 MCP 工具 |
 | 语音转文字 | 已实现（浏览器支持时） | Web Speech API |
 | 注册、登录、计划保存 | 已实现（本地开发） | SQLite |
 | 地图、路线、周边搜索 | 待接入 | 不会伪造路线或地图数据 |
@@ -37,6 +37,14 @@ $env:AMAP_KEY="你的高德 Web 服务 Key"
 
 打开 <http://127.0.0.1:8000>。SQLite 数据库会在本地创建为 `campusgo.db`，已被 Git 忽略。
 
+### 网页使用
+
+1. 搜索地点并点选候选项。页面收起候选，显示已选目的地和地址。需要重新选择时点击「更换目的地」。
+2. 选择日期及小时范围，点击「查询天气」。概览根据该地点和时段的真实预报显示温度范围和出行建议。修改地点或时间后，页面会清空旧结果并等待重新查询。
+3. 查询成功后可保存当前计划。游客可查天气，登录后可保存和查看自己的计划。
+
+降雨提醒使用所选时段的逐小时预报。单个小时的降水概率达到 50% 或预报降水量达到 0.5 mm 时会标记为有降雨信号。相邻的高风险时刻合并显示，缺失时刻保留间隔。高温和大风的提示阈值分别为 35 °C 和 35 km/h。可在 `web_app/static/weather-summary.mjs` 集中调整。
+
 ### WorkBuddy / MCP
 
 ```powershell
@@ -59,6 +67,14 @@ $env:AMAP_KEY="你的高德 Web 服务 Key"
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+node --test tests/weather-summary.test.mjs
+```
+
+可选的浏览器流程测试需要 Microsoft Edge 和 Python Playwright。测试使用临时 SQLite，地点与天气接口由测试数据模拟。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install playwright
+.\.venv\Scripts\python.exe -m tests.browser_trip_flow
 ```
 
 ## 部署说明
