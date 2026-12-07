@@ -151,6 +151,9 @@ activemq-data/
 
 # Environments
 .env
+.env.*
+!.env.example
+campusgo.db
 .envrc
 .venv
 env/
