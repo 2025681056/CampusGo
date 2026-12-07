@@ -224,3 +224,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# IDE（PyCharm / IntelliJ 本地配置）
+.idea/
+.vscode/
