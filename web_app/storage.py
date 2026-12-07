@@ -45,14 +45,34 @@ def login(username: str, password: str) -> str | None:
         row = conn.execute("SELECT id,password_hash FROM users WHERE username=?", (username,)).fetchone()
         if not row or not _verify(password, row["password_hash"]): return None
         token = secrets.token_urlsafe(32)
-        expires = (datetime.now(timezone.utc) + timedelta(hours=int(os.getenv("SESSION_TTL_HOURS", "168")))).isoformat()
+        expires = (datetime.now(timezone.utc) + timedelta(seconds=session_seconds())).isoformat()
         conn.execute("INSERT INTO sessions(token,user_id,expires_at) VALUES(?,?,?)", (token, row["id"], expires))
         return token
 
 def user_for_token(token: str | None):
-    if not token: return None
+    account = account_for_token(token)
+    return account["id"] if account is not None else None
+
+
+def session_seconds():
+    return 3600 * int(os.getenv("SESSION_TTL_HOURS", "168"))
+
+
+def account_for_token(token: str | None):
+    if not token:
+        return None
     with connection() as conn:
-        row = conn.execute("SELECT user_id,expires_at FROM sessions WHERE token=?", (token,)).fetchone()
-        return row["user_id"] if row and row["expires_at"] > datetime.now(timezone.utc).isoformat() else None
+        return conn.execute(
+            """SELECT users.id, users.username FROM sessions
+               JOIN users ON users.id = sessions.user_id
+               WHERE sessions.token = ? AND sessions.expires_at > ?""",
+            (token, now()),
+        ).fetchone()
+
+
+def logout(token: str | None):
+    if token:
+        with connection() as conn:
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
 
 def now(): return datetime.now(timezone.utc).isoformat()

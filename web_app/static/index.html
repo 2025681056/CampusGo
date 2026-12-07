@@ -1,6 +1,71 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CampusGo｜校园智能出行管家</title><link rel="stylesheet" href="/static/style.css"></head><body>
-<header><b>CampusGo</b><span>深圳大学 · 校园智能出行管家</span><button id="login">登录 / 注册</button></header>
-<main><section class="hero"><p class="eyebrow">AI-POWERED CAMPUS MOBILITY</p><h1>把校园出行，安排得更清楚</h1><p>先确认地点，再查询真实天气。路线与周边服务尚未接入时会明确说明。</p><div class="query"><input id="keyword" value="深圳大学粤海校区" placeholder="输入目的地，例如：深圳湾公园"><input id="city" value="深圳" aria-label="城市"><button id="search">搜索地点</button><button id="voice" title="语音转文字">🎙</button></div><p id="voiceStatus"></p></section>
-<section class="grid"><article><h2>地点候选</h2><p class="hint">请选择一个地点后，才可查天气。</p><div id="candidates">还没有搜索地点。</div></article><article><h2>天气与风险</h2><div class="controls"><input id="date" type="date"><select id="start"><option value="8">08:00</option><option value="12">12:00</option><option value="15">15:00</option></select><select id="end"><option value="20">20:00</option><option value="23">23:00</option></select><button id="weather" disabled>查询天气</button></div><div id="weatherResult">确认地点后显示真实逐小时天气。</div></article></section>
-<section class="grid"><article><h2>出行方案</h2><p>当前可依据真实天气生成提醒；路线规划与周边搜索待接入真实工具，不显示虚假路线。</p><div id="advice">暂无方案。</div></article><article><h2>地图</h2><div class="map-placeholder">高德地图 JS Key 尚未配置<br><small>配置后将在这里显示真实地图与标记。</small></div></article></section>
-</main><dialog id="auth"><form method="dialog"><h2>登录 / 注册</h2><input id="username" placeholder="用户名"><input id="password" type="password" placeholder="密码（至少 8 位）"><p id="authMsg"></p><menu><button value="cancel">取消</button><button id="register" type="button">注册</button><button id="signin" type="button">登录</button></menu></form></dialog><script src="/static/app.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CampusGo · 校园出行</title>
+  <link rel="stylesheet" href="/static/style.css?v=2">
+  <link rel="icon" href="data:,">
+  <script defer src="/static/app.js?v=2"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell bar">
+      <a class="brand" href="/"><span aria-hidden="true">CG</span> CampusGo</a>
+      <nav aria-label="页面导航"><a href="#workspace">出行查询</a><a href="#saved">我的计划</a></nav>
+      <div class="account"><span id="accountName" aria-live="polite">游客</span><button id="login" class="outline">登录 / 注册</button><button id="logout" class="outline" hidden>退出</button></div>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="hero" id="workspace">
+      <p class="campus">深圳大学 · 校园出行</p>
+      <h1>今天要去哪里？</h1>
+      <form id="searchForm" class="query">
+        <label>目的地<input id="keyword" required maxlength="100" placeholder="例如：深圳大学粤海校区"></label>
+        <label>城市<input id="city" value="深圳" required maxlength="40"></label>
+        <button type="submit" id="search">搜索地点</button>
+        <button type="button" id="voice" class="outline">语音输入</button>
+      </form>
+      <p id="voiceStatus" role="status"></p>
+    </section>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="placesTitle">
+        <h2 id="placesTitle">选择目的地</h2>
+        <p id="placeStatus" class="muted" role="status">输入地点后，候选地址会显示在这里。</p>
+        <div id="candidates" class="candidates"></div>
+      </section>
+      <section class="panel" aria-labelledby="forecastTitle">
+        <h2 id="forecastTitle">出行天气</h2>
+        <p id="confirmed" class="muted" role="status">请先确认一个目的地。</p>
+        <form id="weatherForm" class="controls">
+          <label>出行日期<input id="date" type="date" required></label>
+          <label>开始<select id="start"></select></label>
+          <label>结束<select id="end"></select></label>
+          <button id="weather" disabled>查天气</button>
+        </form>
+        <p id="weatherStatus" role="status"></p>
+        <div id="weatherResult"></div>
+        <p id="advice" class="advice" hidden></p>
+        <button id="save" class="outline" hidden>保存出行计划</button>
+        <p id="saveStatus" role="status"></p>
+      </section>
+    </div>
+    <section id="saved" class="panel saved">
+      <h2>我的计划</h2>
+      <p id="plansStatus" class="muted" role="status">登录后可以查看和保存出行计划。</p>
+      <ul id="plans" class="plans"></ul>
+    </section>
+    <footer>地点来源为高德地图，天气来源为 Open-Meteo。地图和路线规划待接入。</footer>
+  </main>
+  <dialog id="auth" aria-labelledby="authTitle">
+    <form id="authForm">
+      <div class="dialogTitle"><h2 id="authTitle">登录 CampusGo</h2><button type="button" id="closeAuth" class="outline">关闭</button></div>
+      <label>用户名<input id="username" name="username" required minlength="3" maxlength="40" autocomplete="username"></label>
+      <label>密码<input id="password" name="password" type="password" required minlength="8" maxlength="128" autocomplete="current-password"></label>
+      <p class="muted">用户名 3～40 个字符，密码 8～128 个字符。</p>
+      <p id="authMsg" role="status" aria-live="polite"></p>
+      <div class="authActions"><button id="authSubmit">登录</button><button id="authSwitch" type="button" class="outline">创建账号</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
