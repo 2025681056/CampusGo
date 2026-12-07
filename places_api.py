@@ -24,8 +24,10 @@ def show(keyword: str, lat: float, lng: float, radius: int) -> bool:
         return False
     print(f"【{keyword}】{r['count']} 条")
     for p in r["places"]:
+        distance = p["distance_meters"]
+        distance_text = f"{distance}m" if distance is not None else "-"
         print(f"  {p['name']} | {p['address'] or '无地址'} | "
-              f"{p['latitude']:.6f},{p['longitude']:.6f} | {p['type']} | {p['distance_meters'] or '-'}m")
+              f"{p['latitude']:.6f},{p['longitude']:.6f} | {p['type']} | {distance_text}")
     if not r["places"]:
         print(f"  {r['message']}")
     return r["count"] > 0
