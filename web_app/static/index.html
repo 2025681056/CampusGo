@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CampusGo · 校园出行</title>
-  <link rel="stylesheet" href="/static/style.css?v=2">
+  <link rel="stylesheet" href="/static/style.css?v=2.4">
   <link rel="icon" href="data:,">
-  <script defer src="/static/app.js?v=2"></script>
+  <script type="module" src="/static/app.js?v=2.4"></script>
 </head>
 <body>
   <header class="top">
@@ -19,7 +19,7 @@
   <main class="shell">
     <section class="hero" id="workspace">
       <p class="campus">深圳大学 · 校园出行</p>
-      <h1>今天要去哪里？</h1>
+      <h1>今天想去哪里？</h1>
       <form id="searchForm" class="query">
         <label>目的地<input id="keyword" required maxlength="100" placeholder="例如：深圳大学粤海校区"></label>
         <label>城市<input id="city" value="深圳" required maxlength="40"></label>
@@ -27,11 +27,14 @@
         <button type="button" id="voice" class="outline">语音输入</button>
       </form>
       <p id="voiceStatus" role="status"></p>
+      <div id="destination" class="destination" hidden>
+        <div><span class="selected-label">已选目的地</span><strong id="destinationName"></strong><span id="destinationAddress"></span></div>
+        <button id="changeDestination" type="button" class="outline">更换目的地</button>
+      </div>
     </section>
     <div class="workspace">
-      <section class="panel" aria-labelledby="placesTitle">
-        <h2 id="placesTitle">选择目的地</h2>
-        <p id="placeStatus" class="muted" role="status">输入地点后，候选地址会显示在这里。</p>
+      <section id="placeResults" class="panel" aria-label="地点搜索结果" hidden>
+        <p id="placeStatus" class="muted" role="status"></p>
         <div id="candidates" class="candidates"></div>
       </section>
       <section class="panel" aria-labelledby="forecastTitle">
@@ -41,21 +44,61 @@
           <label>出行日期<input id="date" type="date" required></label>
           <label>开始<select id="start"></select></label>
           <label>结束<select id="end"></select></label>
-          <button id="weather" disabled>查天气</button>
+          <button id="weather" disabled>查询天气</button>
         </form>
         <p id="weatherStatus" role="status"></p>
-        <div id="weatherResult"></div>
-        <p id="advice" class="advice" hidden></p>
-        <button id="save" class="outline" hidden>保存出行计划</button>
-        <p id="saveStatus" role="status"></p>
+        <div id="weatherResult" aria-live="polite"></div>
+        <div id="planActions" class="plan-actions" hidden>
+          <button id="save" class="outline" type="button">保存出行计划</button>
+          <p id="saveStatus" role="status"></p>
+        </div>
+      </section>
+      <section id="nearbyPanel" class="panel" aria-labelledby="nearbyTitle" hidden>
+        <h2 id="nearbyTitle">目的地周边</h2>
+        <p id="nearbyCenter" class="muted"></p>
+        <form id="nearbyForm" class="nearby-form">
+          <label>关键词<input id="nearbyKeyword" maxlength="100" placeholder="例如：咖啡店、便利店"></label>
+          <label>分类
+            <select id="nearbyCategory">
+              <option value="">不限分类</option>
+              <option value="dining">餐饮</option>
+              <option value="park">公园</option>
+              <option value="attraction">景点</option>
+              <option value="mall">商场</option>
+            </select>
+          </label>
+          <label>搜索范围
+            <select id="nearbyRadius">
+              <option value="500">500 米</option>
+              <option value="1000">1 公里</option>
+              <option value="2000" selected>2 公里</option>
+              <option value="5000">5 公里</option>
+            </select>
+          </label>
+          <button type="submit" id="nearbySearch">搜索周边</button>
+        </form>
+        <div class="nearby-shortcuts" aria-label="快捷关键词">
+          <button type="button" class="outline" data-nearby-keyword="咖啡店">咖啡店</button>
+          <button type="button" class="outline" data-nearby-keyword="餐饮">餐饮</button>
+          <button type="button" class="outline" data-nearby-keyword="公园">公园</button>
+          <button type="button" class="outline" data-nearby-keyword="景点">景点</button>
+          <button type="button" class="outline" data-nearby-keyword="便利店">便利店</button>
+        </div>
+        <p id="nearbyStatus" class="muted" role="status"></p>
+        <ul id="nearbyResults" class="plans"></ul>
       </section>
     </div>
     <section id="saved" class="panel saved">
       <h2>我的计划</h2>
       <p id="plansStatus" class="muted" role="status">登录后可以查看和保存出行计划。</p>
+      <p id="plansFeedback" role="status" tabindex="-1"></p>
+      <div id="plansEmpty" hidden>
+        <p>还没有保存出行计划</p>
+        <a class="plan-link" href="#workspace">去规划一次出行吧。</a>
+      </div>
       <ul id="plans" class="plans"></ul>
     </section>
-    <footer>地点来源为高德地图，天气来源为 Open-Meteo。地图和路线规划待接入。</footer>
+    <footer>地点来源为高德地图，天气来源为 Open-Meteo。<div id="capabilitiesStatus" role="status"></div></footer>
   </main>
   <dialog id="auth" aria-labelledby="authTitle">
     <form id="authForm">
@@ -65,6 +108,18 @@
       <p class="muted">用户名 3～40 个字符，密码 8～128 个字符。</p>
       <p id="authMsg" role="status" aria-live="polite"></p>
       <div class="authActions"><button id="authSubmit">登录</button><button id="authSwitch" type="button" class="outline">创建账号</button></div>
+    </form>
+  </dialog>
+  <dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deleteDescription">
+    <form id="deleteForm">
+      <h2 id="deleteTitle">删除出行计划</h2>
+      <p id="deleteDescription">确定删除这条出行计划吗？删除后无法恢复。</p>
+      <p id="deleteDestination" class="muted"></p>
+      <p id="deleteError" role="alert"></p>
+      <div class="authActions">
+        <button type="button" id="cancelDelete" class="outline" autofocus>取消</button>
+        <button id="confirmDelete" class="danger">确认删除</button>
+      </div>
     </form>
   </dialog>
 </body>
